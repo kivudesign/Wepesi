@@ -8,7 +8,7 @@
  *
  */
 
-namespace App\controller;
+namespace App\Controller;
 
 use Wepesi\Core\Http\Controller;
 use Wepesi\Core\Http\Input;

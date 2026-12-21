@@ -72,7 +72,8 @@ class Route implements RouteContract
         }
         // remove the url path on the array key
         array_shift($matches);
-        array_shift($_GET);
+        // `queries` is injected by the .htaccess rewrite rule, it is not a user parameter.
+        unset($_GET['queries']);
         $this->_matches = $matches;
         foreach ($matches as $key => $val) {
             $_GET[$this->_get_params[$key]] = $val;

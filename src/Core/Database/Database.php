@@ -75,7 +75,8 @@ class Database extends DatabaseConfig implements DatabaseContracts
     protected function setUp(): void
     {
         try {
-            if (!Config::get('config/database')) {
+            // `database` is the top level key defined in config/globals.php
+            if (!Config::get('database')) {
                 throw new DatabaseException('you should authorized use of database on config file.');
             }
             $this->flush();
@@ -84,11 +85,14 @@ class Database extends DatabaseConfig implements DatabaseContracts
                 throw new DatabaseException('database connection information is not defined');
             }
             $this->db_name = $config->db;
-            $this->pdoObject = new PDO($this->getDNS(), $config->username, $config->password);
-            $this->pdoObject->setAttribute(PDO::MYSQL_ATTR_INIT_COMMAND, 'SET NAMES utf8');
-            $this->pdoObject->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
-            $this->pdoObject->setAttribute(PDO::MYSQL_ATTR_FOUND_ROWS, true);
-            $this->pdoObject->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            // MYSQL_ATTR_INIT_COMMAND and MYSQL_ATTR_FOUND_ROWS only work as constructor options,
+            // setting them after the connection is open has no effect.
+            $this->pdoObject = new PDO($this->getDNS(), $config->username, $config->password, [
+                PDO::MYSQL_ATTR_INIT_COMMAND => 'SET NAMES utf8mb4',
+                PDO::MYSQL_ATTR_FOUND_ROWS => true,
+                PDO::ATTR_EMULATE_PREPARES => false,
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            ]);
         } catch (PDOException $ex) {
             Response::setStatusCode(500);
             error_log($ex->getMessage());
@@ -215,17 +219,18 @@ class Database extends DatabaseConfig implements DatabaseContracts
     }
 
     /**
-     * Start transaction and execute your own code
-     * @throws DatabaseException
+     * Start transaction and execute your own code.
+     * The transaction is rolled back and the error rethrown when anything fails inside the callable.
+     * Note: MyISAM tables do not support transactions, use `convertToInnoDB()` once (e.g. in a migration) if needed.
+     * @throws \Throwable
      */
     public function transaction(Closure $callable): void
     {
+        $this->pdoObject->beginTransaction();
         try {
-            $this->convertToInnoDB();
-            $this->pdoObject->beginTransaction();
             $callable($this);
             $this->pdoObject->commit();
-        } catch (DatabaseException $ex) {
+        } catch (\Throwable $ex) {
             if ($this->pdoObject->inTransaction()) {
                 $this->pdoObject->rollBack();
             }
@@ -242,7 +247,7 @@ class Database extends DatabaseConfig implements DatabaseContracts
         try {
             $result = $this->getDBEngineTable();
             foreach ($result as $table) {
-                $sql = "ALTER TABLE $table->TABLE_NAME ENGINE=InnoDB";
+                $sql = 'ALTER TABLE `' . str_replace('`', '``', $table->TABLE_NAME) . '` ENGINE=InnoDB';
                 $this->query($sql);
             }
         } catch (DatabaseException $ex) {

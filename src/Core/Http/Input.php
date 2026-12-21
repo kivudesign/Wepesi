@@ -22,52 +22,84 @@ class Input
     }
 
     /**
-     * extract data submitted as json on POST or PUT or PATCH method
+     * Raw request body, read once per request.
+     * @var string|null
+     */
+    private static ?string $raw_body = null;
+
+    /**
+     * Read the raw request body only once, `php://input` may not be re-readable.
+     * @return string
+     */
+    private static function rawBody(): string
+    {
+        if (self::$raw_body === null) {
+            $content = file_get_contents('php://input');
+            self::$raw_body = is_string($content) ? $content : '';
+        }
+        return self::$raw_body;
+    }
+
+    /**
+     * extract data submitted as json, urlencoded or multipart form-data on POST, PUT or PATCH method
      * @return array
      */
     private static function put(): array
     {
-        if (file_get_contents('php://input')) {
-            parse_str(file_get_contents('php://input'), $file_input);
-            if ($file_input) return (array)$file_input;
-            //
-            $file_input = file_get_contents('php://input');
-            if (json_decode($file_input)) {
-                return (array)json_decode($file_input, TRUE);
-            } else {
-                return self::extractFromFormData($file_input);
-            }
+        $file_input = self::rawBody();
+        if (trim($file_input) === '') {
+            return [];
         }
-        return [];
+        // JSON must be checked first: parse_str() accepts any string and would
+        // turn `{"name":"x"}` into a single meaningless key.
+        $json = json_decode($file_input, true);
+        if (json_last_error() === JSON_ERROR_NONE && is_array($json)) {
+            return $json;
+        }
+        $content_type = strtolower($_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? '');
+        if (str_contains($content_type, 'multipart/form-data')) {
+            return self::extractFromFormData($file_input);
+        }
+        parse_str($file_input, $form_input);
+        return $form_input;
     }
 
     /**
-     * extract data from submit form as form data
-     * @param $file_input
+     * Extract text fields from a multipart/form-data body (PHP only does it for POST).
+     * File parts are ignored. Field names like `tags[]` or `user[name]` keep their array shape.
+     * @param string $file_input raw request body
      * @return array
      */
-    private static function extractFromFormData($file_input): array
+    private static function extractFromFormData(string $file_input): array
     {
-        $form_data_fragmentation = [];
-        $explode = explode("\r", implode("\r", explode("\n", $file_input)));
-        $len_Arr = count($explode);
-        for ($i = 1; $i < $len_Arr; $i++) {
-            if (!strchr($explode[$i], "----------------------------")) {
-                if (strlen($explode[$i]) > 0) {
-                    $replaced = str_replace("Content-Disposition: form-data; name=", "", $explode[$i]);
-                    $form_data_fragmentation[] = $replaced;
-                }
-            }
+        $content_type = $_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? '';
+        if (!preg_match('/boundary=(?:"([^"]+)"|([^;\s]+))/i', $content_type, $boundary_match)) {
+            return [];
         }
-        $len_object = count($form_data_fragmentation);
-        $object = [];
-        for ($j = 0; $j < $len_object; $j++) {
-            if ($j == 0 || ($j + 1) % 2 != 0) {
-                $key = str_replace("\"", "", $form_data_fragmentation[$j]);
-                $object = array_merge($object, [$key => trim($form_data_fragmentation[($j + 1)])]);
+        $boundary = $boundary_match[1] !== '' ? $boundary_match[1] : $boundary_match[2];
+
+        $pairs = [];
+        foreach (explode('--' . $boundary, $file_input) as $part) {
+            $part = ltrim($part, "\r\n");
+            if ($part === '' || str_starts_with($part, '--')) {
+                continue;
             }
+            $sections = explode("\r\n\r\n", $part, 2);
+            if (count($sections) !== 2) {
+                continue;
+            }
+            [$raw_headers, $value] = $sections;
+            if (!preg_match('/name="([^"]*)"/i', $raw_headers, $name_match)
+                || preg_match('/filename="/i', $raw_headers)) {
+                continue;
+            }
+            if (str_ends_with($value, "\r\n")) {
+                $value = substr($value, 0, -2);
+            }
+            $pairs[] = urlencode($name_match[1]) . '=' . urlencode($value);
         }
-        return $object;
+        parse_str(implode('&', $pairs), $form_input);
+        return $form_input;
     }
 
     /**
@@ -101,7 +133,11 @@ class Input
      */
     public static function body(): ?array
     {
-        return !empty($_POST) ? $_POST : (!empty(self::put()) ? self::put() : null);
+        if (!empty($_POST)) {
+            return $_POST;
+        }
+        $body = self::put();
+        return !empty($body) ? $body : null;
     }
 
     /**

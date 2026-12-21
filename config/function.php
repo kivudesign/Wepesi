@@ -156,7 +156,7 @@ if (! function_exists('tra')) {
     function tra(string $text, array|string $value = null): string
     {
         $default_language = $_ENV['LANG'] ?? \Wepesi\Core\Session::get('lang');
-        $i18n = new \Wepesi\Core\i18n($default_language);
+        $i18n = new \Wepesi\Core\I18n($default_language);
         $translate_value = !is_array($value) ? [$value] : $value;
         return $i18n->translate($text, $translate_value);
     }

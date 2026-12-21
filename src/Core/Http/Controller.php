@@ -35,6 +35,8 @@ abstract class Controller extends BaseControllerMiddleware
      */
     final public function __wepesiInit(): void
     {
+        // request, response, session, media and where builder declared in BaseControllerMiddleware
+        $this->initializeBaseServices();
         $this->view = Application::make(ViewEngineContracts::class);
         $this->metadata = Application::make(MetaData::class);
     }
