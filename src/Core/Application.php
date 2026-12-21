@@ -102,6 +102,9 @@ class Application
         self::$layout = '';
         self::$APP_VIEW_PATH = $config_params['view'];
         self::$APP_ROUTE_PATH = $config_params['route'];
+        if (!empty($config_params['timezone']) && in_array($config_params['timezone'], \DateTimeZone::listIdentifiers(), true)) {
+            date_default_timezone_set($config_params['timezone']);
+        }
         //
         self::$container = $Container;
 
