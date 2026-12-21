@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # To enable this hook, configure Git to use this repo directory for hooks:
-#  git config core.hooksPath .github/hooks
+#  git config core.hooksPath .githooks
 
 echo "Running code quality checks before push..."
 
