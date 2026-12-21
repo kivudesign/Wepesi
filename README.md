@@ -243,6 +243,7 @@ public function show(int $id): void
 Wepesi includes a simple ORM built around **Entity** classes. Create an entity in `app/Models/` by extending `Wepesi\Core\Database\Entity`.
 
 > **Database configuration** is read from your `.env` file (`DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT`). See [Installation](#installation) for details.
+> The database layer is disabled by default so the app can run without one: set `'database' => true` in `config/globals.php` to enable it.
 
 ### Defining an entity
 
