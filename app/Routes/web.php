@@ -5,8 +5,8 @@
  */
 global $app;
 
-use App\controller\exampleController;
-use app\Middleware\exampleValidation;
+use App\Controller\exampleController;
+use App\Middleware\exampleValidation;
 use Wepesi\Core\Http\Response;
 use Wepesi\Core\View\View;
 
