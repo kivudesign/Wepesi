@@ -54,11 +54,44 @@ class  Router implements RouterContract
     public function __construct()
     {
         $this->baseRoute = '';
-        $this->url = $_SERVER['REQUEST_URI'];
+        $this->url = self::resolveRequestPath(
+            $_SERVER['REQUEST_URI'] ?? '/',
+            $_SERVER['SCRIPT_NAME'] ?? ''
+        );
         $this->routes = [];
         $this->_nameRoute = [];
         $this->notFoundCallback = null;
         $this->baseMiddleware = [];
+    }
+
+    /**
+     * Extract the path to match against routes from the request URI.
+     *
+     * The query string is removed (`/users?page=2` => `/users`) and, when the
+     * application lives in a subdirectory (`/my-app/index.php`), that base
+     * directory is stripped (`/my-app/users` => `/users`).
+     *
+     * @param string $request_uri raw request URI, usually $_SERVER['REQUEST_URI']
+     * @param string $script_name front controller path, usually $_SERVER['SCRIPT_NAME']
+     * @return string
+     */
+    public static function resolveRequestPath(string $request_uri, string $script_name = ''): string
+    {
+        $path = parse_url($request_uri, PHP_URL_PATH);
+        if (!is_string($path) || $path === '') {
+            $path = '/';
+        }
+
+        $base = rtrim(str_replace('\\', '/', dirname($script_name)), '/');
+        if ($base !== '' && $base !== '.') {
+            if ($path === $base) {
+                $path = '/';
+            } elseif (str_starts_with($path, $base . '/')) {
+                $path = substr($path, strlen($base));
+            }
+        }
+
+        return $path;
     }
 
     /**
