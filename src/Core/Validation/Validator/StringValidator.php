@@ -10,7 +10,6 @@ use Wepesi\Core\Application;
 use Wepesi\Core\Database\Database;
 use Wepesi\Core\Database\WhereQueryBuilder\WhereBuilder;
 use Wepesi\Core\Database\WhereQueryBuilder\WhereConditions;
-use Wepesi\Core\Escape;
 use Wepesi\Core\Validation\Providers\ValidatorProvider;
 
 /**
@@ -180,7 +179,7 @@ final class StringValidator extends ValidatorProvider
     public function unique(string $table_name): StringValidator
     {
         $db = Application::make(Database::class);
-        $condition = Application::make(WhereConditions::class,[$this->field_name])->isEqualTo(Escape::encode($this->field_value));
+        $condition = Application::make(WhereConditions::class,[$this->field_name])->isEqualTo((string)$this->field_value); // value is a bound parameter, no HTML escaping needed
         $where = Application::make(WhereBuilder::class)->andOption($condition);
         $check_uniq = $db->get($table_name)->where($where)->result();
         if ($db->error()) {

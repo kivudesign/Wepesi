@@ -12,7 +12,7 @@ class Token
      */
     public static function generate()
     {
-        return Session::put(Config::get("session/token_name"), md5(uniqid()));
+        return Session::put(Config::get("session/token_name"), bin2hex(random_bytes(32)));
     }
 
     /**
@@ -22,7 +22,8 @@ class Token
     public static function check($token): bool
     {
         $tokenName = Config::get("session/token_name");
-        if (Session::exists($tokenName) && $token === Session::get($tokenName)) {
+        $stored = Session::get($tokenName);
+        if (is_string($token) && is_string($stored) && hash_equals($stored, $token)) {
             Session::delete($tokenName);
             return true;
         }
