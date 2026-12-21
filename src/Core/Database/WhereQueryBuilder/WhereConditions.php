@@ -132,11 +132,13 @@ class WhereConditions implements WhereConditionContracts
     }
 
     public function notGreaterThan(int|string $field_comparison): WhereConditionContracts{
-        return $this->setCondition('!>', $field_comparison);
+        // `!>` is not valid MySQL, "not greater than" is "less or equal".
+        return $this->setCondition('<=', $field_comparison);
     }
 
     public function notLessThan(int|string $field_comparison): WhereConditionContracts{
-        return $this->setCondition('!<', $field_comparison);
+        // `!<` is not valid MySQL, "not less than" is "greater or equal".
+        return $this->setCondition('>=', $field_comparison);
     }
     /**
      * @param $name

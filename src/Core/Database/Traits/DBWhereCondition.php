@@ -24,7 +24,10 @@ trait DBWhereCondition
             $where = $whereBuilder->generate();
             $len = count($where);
         } else {
-            $where = is_array($where[0]) ? $where : [$where];
+            if (count($where) === 0) {
+                return;
+            }
+            $where = self::normalizeArrayConditions($where);
             $len = count($where);
         }
         if (count($where) == 0) return;
@@ -32,14 +35,14 @@ trait DBWhereCondition
         $params = [];
         // attribute for array conditions
         $logicalOperators = ['or', 'not'];
-        $comparisonOperator = '=';
+        $allowed_comparison_operators = ['=', '!=', '<>', '>', '>=', '<', '<=', 'like', 'not like'];
         //
         $index = 1;
         $whereConditionParams = '';
         foreach ($where as $object) {
             if ($isObjectBuilder) {
                 // check the field exist and defined by default one
-                $whereConditionParams .= $object->field_name . $object->comparison . ' ? ';
+                $whereConditionParams .= $object->field_name . ' ' . trim((string)$object->comparison) . ' ? ';
                 $fieldValues[] = $object->field_value;
 
                 $params[$object->field_name] = $object->field_value;
@@ -57,12 +60,21 @@ trait DBWhereCondition
                         $notComparison = ' not ';
                     }
                 }
+                // array syntax: [field, operator, value, logical_operator]
+                $comparison_operator = '=';
+                if (isset($object[1]) && is_string($object[1])) {
+                    $requested_operator = strtolower(trim($object[1]));
+                    if (!in_array($requested_operator, $allowed_comparison_operators, true)) {
+                        throw new \InvalidArgumentException(sprintf('Unsupported comparison operator `%s`', $object[1]));
+                    }
+                    $comparison_operator = ' ' . $requested_operator;
+                }
                 $fieldValue = $object[2] ?? '';
                 $fieldName = strlen(trim($object[0])) > 0 ? trim($object[0]) : 'id';
                 $params[$fieldName] = $fieldValue;
                 $fieldValues[] = $fieldValue;
                 // check the field exist and defined by default one
-                $whereConditionParams .= $notComparison . $fieldName . $comparisonOperator . ' ? ';
+                $whereConditionParams .= $notComparison . $fieldName . $comparison_operator . ' ? ';
                 //
                 if ($index < $len) {
                     if ($logicalOperator != 'not') {
@@ -78,5 +90,26 @@ trait DBWhereCondition
             'value' => $fieldValues,
             'params' => $params
         ];
+    }
+
+    /**
+     * Accept every documented array syntax and return a list of
+     * `[field, operator, value, logical_operator?]` conditions:
+     * - `['id' => 1, 'role' => 'admin']` (associative, equality)
+     * - `['age', '>', 18]` (single condition)
+     * - `[['age', '>', 18], ['role', '=', 'admin', 'or']]` (list of conditions)
+     * @param array<int|string, mixed> $where
+     * @return array<int, mixed>
+     */
+    private static function normalizeArrayConditions(array $where): array
+    {
+        if (array_is_list($where)) {
+            return is_array($where[0]) ? $where : [$where];
+        }
+        $conditions = [];
+        foreach ($where as $field => $value) {
+            $conditions[] = [(string)$field, '=', $value];
+        }
+        return $conditions;
     }
 }
